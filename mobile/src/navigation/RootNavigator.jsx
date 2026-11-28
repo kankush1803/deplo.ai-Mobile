@@ -70,10 +70,18 @@ export default function RootNavigator() {
 
   useEffect(() => {
     const loadToken = async () => {
-      const token = await secureStore.getToken();
-      setUserToken(token);
-      if (token) {
-        await notificationService.registerForPushNotificationsAsync();
+      try {
+        const token = await secureStore.getToken();
+        setUserToken(token);
+        if (token) {
+          try {
+            await notificationService.registerForPushNotificationsAsync();
+          } catch {
+            // Notifications not supported on this platform (e.g. web)
+          }
+        }
+      } catch {
+        setUserToken(null);
       }
       setIsReady(true);
     };
@@ -81,22 +89,31 @@ export default function RootNavigator() {
   }, []);
 
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data;
-      if (!data) return;
-      if (data.incidentId) {
-        navigationRef.navigate('IncidentDetails', { incidentId: data.incidentId });
-      } else if (data.deploymentId) {
-        navigationRef.navigate('DeploymentDetails', { deploymentId: data.deploymentId });
-      } else if (data.projectId) {
-        navigationRef.navigate('ProjectDetails', { projectId: data.projectId });
-      }
-    });
-    return () => sub.remove();
+    let sub;
+    try {
+      sub = Notifications.addNotificationResponseReceivedListener((response) => {
+        const data = response.notification.request.content.data;
+        if (!data) return;
+        if (data.incidentId) {
+          navigationRef.navigate('IncidentDetails', { incidentId: data.incidentId });
+        } else if (data.deploymentId) {
+          navigationRef.navigate('DeploymentDetails', { deploymentId: data.deploymentId });
+        } else if (data.projectId) {
+          navigationRef.navigate('ProjectDetails', { projectId: data.projectId });
+        }
+      });
+    } catch {
+      // Notifications listener not supported on this platform
+    }
+    return () => {
+      try {
+        sub?.remove();
+      } catch {}
+    };
   }, []);
 
   if (!isReady) {
-    return null;
+    return <SplashScreen />;
   }
 
   return (
