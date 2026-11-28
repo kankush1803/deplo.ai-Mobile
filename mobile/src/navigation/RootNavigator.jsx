@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -19,8 +19,6 @@ import {
   IncidentCreationScreen,
   IncidentDetailsScreen,
 } from '../screens';
-import { secureStore } from '../storage/secureStore';
-import { notificationService } from '../services/notifications';
 import { navigationRef } from './navigationRef';
 
 const RootStack = createNativeStackNavigator();
@@ -65,66 +63,13 @@ function AppTabs() {
 }
 
 export default function RootNavigator() {
-  const [isReady, setIsReady] = useState(false);
-  const [userToken, setUserToken] = useState(null);
-
-  useEffect(() => {
-    const loadToken = async () => {
-      try {
-        const token = await secureStore.getToken();
-        setUserToken(token);
-        if (token) {
-          try {
-            await notificationService.registerForPushNotificationsAsync();
-          } catch {
-            // Notifications not supported on this platform (e.g. web)
-          }
-        }
-      } catch {
-        setUserToken(null);
-      }
-      setIsReady(true);
-    };
-    loadToken();
-  }, []);
-
-  useEffect(() => {
-    let sub;
-    try {
-      sub = Notifications.addNotificationResponseReceivedListener((response) => {
-        const data = response.notification.request.content.data;
-        if (!data) return;
-        if (data.incidentId) {
-          navigationRef.navigate('IncidentDetails', { incidentId: data.incidentId });
-        } else if (data.deploymentId) {
-          navigationRef.navigate('DeploymentDetails', { deploymentId: data.deploymentId });
-        } else if (data.projectId) {
-          navigationRef.navigate('ProjectDetails', { projectId: data.projectId });
-        }
-      });
-    } catch {
-      // Notifications listener not supported on this platform
-    }
-    return () => {
-      try {
-        sub?.remove();
-      } catch {}
-    };
-  }, []);
-
-  if (!isReady) {
-    return <SplashScreen />;
-  }
-
   return (
     <NavigationContainer ref={navigationRef}>
       <RootStack.Navigator screenOptions={{ headerShown: false }}>
         <RootStack.Screen name="Splash" component={SplashScreen} />
-        {userToken ? (
-          <RootStack.Screen name="App" component={AppTabs} />
-        ) : (
-          <RootStack.Screen name="Login" component={LoginScreen} />
-        )}
+        <RootStack.Screen name="Login" component={LoginScreen} />
+        <RootStack.Screen name="Signup" component={SignupScreen} />
+        <RootStack.Screen name="App" component={AppTabs} />
       </RootStack.Navigator>
     </NavigationContainer>
   );

@@ -6,3 +6,147 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+model User {
+  id            String       @id @default(cuid())
+  email         String       @unique
+  passwordHash  String
+  name          String?
+  projects      Project[]
+  deployments   Deployment[]
+  incidents     Incident[]
+  providerConnections ProviderConnection[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  refreshTokens RefreshToken[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model ProviderConnection {
+  id          String   @id @default(cuid())
+  userId      String
+  provider    String
+  accessToken String
+  accountId   String?
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([userId])
+}
+
+model Project {
+  id          String       @id @default(cuid())
+  name        String
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deployments Deployment[]
+  monitors    MonitorCheck[]
+  incidents   Incident[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  @@index([userId])
+}
+
+model Deployment {
+  id          String       @id @default(cuid())
+  projectId   String
+  userId      String
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      String
+  version     String
+  url         String?
+  logs        DeploymentLog[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  @@index([projectId])
+  @@index([status])
+}
+
+model DeploymentLog {
+  id          String   @id @default(cuid())
+  deploymentId String
+  deployment  Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  message     String
+  level       String
+  timestamp   DateTime @default(now())
+  @@index([deploymentId])
+}
+
+model MonitorCheck {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  url         String
+  status      String
+  responseTime Int?
+  checkedAt   DateTime @default(now())
+  @@index([projectId])
+  @@index([checkedAt])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  body        String
+  type        String
+  projectId   String?
+  deploymentId String?
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  @@index([userId])
+  @@index([read])
+}
+
+model Incident {
+  id          String          @id @default(cuid())
+  title       String
+  description String
+  projectId   String
+  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  severity    String
+  status      String
+  imageUrl    String?
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attachments IncidentAttachment[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  @@index([projectId])
+  @@index([status])
+}
+
+model IncidentAttachment {
+  id        String   @id @default(cuid())
+  incidentId String
+  incident  Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  url       String
+  createdAt DateTime @default(now())
+  @@index([incidentId])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  @@index([userId])
+  @@index([createdAt])
+}
