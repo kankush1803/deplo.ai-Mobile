@@ -32,3 +32,9 @@ export const useAppStatusStore = create((set) => ({
   permissionRevoked: false,
   setPermissionRevoked: (permissionRevoked) => set({ permissionRevoked }),
 }));
+
+export const useNotificationBannerStore = create((set) => ({
+  banner: null,
+  showBanner: (banner) => set({ banner }),
+  hideBanner: () => set({ banner: null }),
+}));

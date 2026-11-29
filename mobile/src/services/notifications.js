@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { useNotificationBannerStore } from '@/store/useStore';
 
 let currentPath = '';
 let handlerConfigured = false;
@@ -13,6 +14,11 @@ export function getCurrentPath() {
 
 export function getNotificationsModule() {
   if (Platform.OS === 'web') return null;
+  // Guard before require('expo-notifications') so Metro's guardedLoadModule
+  // does not report a fatal RedBox if ExpoApplication native module is absent.
+  if (!globalThis?.expo?.modules?.ExpoApplication) {
+    return null;
+  }
   try {
     const Notifications = require('expo-notifications');
     if (!handlerConfigured && Notifications?.setNotificationHandler) {
@@ -46,9 +52,6 @@ export function getNotificationsModule() {
     return null;
   }
 }
-
-// Configure handler on native immediately if available
-getNotificationsModule();
 
 export const notificationService = {
   async getPermissionStatus() {
@@ -114,21 +117,35 @@ export const notificationService = {
   },
 
   async sendLocalNotification({ title, body, data = {} }) {
-    const Notifications = getNotificationsModule();
-    if (!Notifications) return;
-
-    try {
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title,
-          body,
-          data,
-        },
-        trigger: null,
-      });
-    } catch {
-      // Ignore scheduling failures
+    const targetPath = data?.path;
+    if (targetPath && currentPath && targetPath === currentPath) {
+      return;
     }
+
+    const Notifications = getNotificationsModule();
+    if (Notifications) {
+      try {
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title,
+            body,
+            data,
+          },
+          trigger: null,
+        });
+        return;
+      } catch {
+        // Fall through to in-app banner
+      }
+    }
+
+    // Fallback in-app notification banner for web or Expo Go builds without ExpoApplication
+    useNotificationBannerStore.getState().showBanner({
+      id: Date.now().toString(),
+      title,
+      body,
+      data,
+    });
   },
 };
 

@@ -14,6 +14,7 @@ import { notificationService, setCurrentPath } from '@/services/notifications';
 import { storage } from '@/storage/storage';
 import { useAuthStore, useAppStatusStore } from '@/store/useStore';
 import OfflineBanner from '@/components/ui/OfflineBanner';
+import NotificationToast from '@/components/ui/NotificationToast';
 
 function AppEffects() {
   const pathname = usePathname();
@@ -82,6 +83,7 @@ export default function RootLayout() {
           <StatusBar style="dark" backgroundColor={colors.background} />
           <AppEffects />
           <OfflineBanner />
+          <NotificationToast />
           <Stack
             screenOptions={{
               headerShown: false,
