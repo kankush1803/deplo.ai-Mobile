@@ -11,6 +11,7 @@ import deploymentRoutes from './routes/deployment.routes';
 import monitoringRoutes from './routes/monitoring.routes';
 import alertRoutes from './routes/alert.routes';
 import providerRoutes from './routes/provider.routes';
+import incidentRoutes from './routes/incident.routes';
 import errorMiddleware from './middleware/error.middleware';
 
 const app = express();
@@ -33,6 +34,7 @@ app.use('/api/deployments', deploymentRoutes);
 app.use('/api/monitoring', monitoringRoutes);
 app.use('/api/alerts', alertRoutes);
 app.use('/api/provider', providerRoutes);
+app.use('/api/incidents', incidentRoutes);
 
 app.use(errorMiddleware);
 

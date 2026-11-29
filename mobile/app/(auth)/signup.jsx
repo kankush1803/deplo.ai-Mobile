@@ -1,10 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  ActivityIndicator,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
 import { secureStore } from '@/storage/secureStore';
 import { useAuthStore } from '@/store/useStore';
+import { api } from '@/services/api';
 import CircularIconButton from '@/components/ui/CircularIconButton';
 import { colors, radius, typography } from '@/theme/theme';
 
@@ -15,16 +25,48 @@ export default function SignupScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const handleSignup = async () => {
-    if (!name.trim() || !email.trim() || password.length < 6) {
+    const trimmedEmail = email.trim();
+    if (!name.trim() || !trimmedEmail || password.length < 6) {
       setError('Enter your name, email, and a password (6+ characters).');
       return;
     }
     setError('');
-    await secureStore.setToken('demo-jwt-token');
-    setAuth({ id: '1', name: name.trim(), email: email.trim() }, 'demo-jwt-token');
-    router.replace('/(tabs)');
+    setLoading(true);
+    try {
+      let user = null;
+      let token = null;
+      try {
+        const { data } = await api.post('/auth/register', {
+          name: name.trim(),
+          email: trimmedEmail,
+          password,
+        });
+        user = data.user;
+        token = data.token;
+      } catch (err) {
+        if (!process.env.EXPO_PUBLIC_API_URL && !err?.response) {
+          user = { id: '1', name: name.trim(), email: trimmedEmail };
+          token = 'demo-jwt-token';
+        } else {
+          setError(err?.response?.data?.message || 'Registration failed. Please try again.');
+          return;
+        }
+      }
+
+      if (!token) {
+        setError('Invalid response from server.');
+        return;
+      }
+
+      await secureStore.setToken(token);
+      setAuth(user || { name: name.trim(), email: trimmedEmail }, token);
+      router.replace('/(tabs)');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -84,10 +126,19 @@ export default function SignupScreen() {
           ) : null}
 
           <Pressable
-            style={({ pressed }) => [styles.button, pressed && { transform: [{ scale: 0.97 }] }]}
+            style={({ pressed }) => [
+              styles.button,
+              loading && { opacity: 0.7 },
+              pressed && { transform: [{ scale: 0.97 }] },
+            ]}
             onPress={handleSignup}
+            disabled={loading}
           >
-            <Text style={styles.buttonText}>Create Account</Text>
+            {loading ? (
+              <ActivityIndicator size="small" color={colors.textOnDark} />
+            ) : (
+              <Text style={styles.buttonText}>Create Account</Text>
+            )}
           </Pressable>
         </View>
 

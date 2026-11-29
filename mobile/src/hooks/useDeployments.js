@@ -5,7 +5,7 @@ import { mockDeployments } from '@/data/mockData';
 export const fetchDeployments = async (projectId) => {
   try {
     const url = projectId ? `/projects/${projectId}/deployments` : '/deployments';
-    const { data } = await api.get(url, { timeout: 2500 });
+    const { data } = await api.get(url);
     return Array.isArray(data) ? data : data?.deployments ?? mockDeployments;
   } catch {
     if (projectId) {
@@ -24,13 +24,8 @@ export const useDeployments = (projectId) =>
 export const useRetryDeployment = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ projectId, deploymentId }) => {
-      try {
-        return await api.post(`/projects/${projectId}/deployments/${deploymentId}/retry`);
-      } catch {
-        return { ok: true };
-      }
-    },
+    mutationFn: ({ projectId, deploymentId }) =>
+      api.post(`/projects/${projectId}/deployments/${deploymentId}/retry`),
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['deployments', vars.projectId || 'all'] });
     },

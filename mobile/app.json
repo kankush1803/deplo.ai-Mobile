@@ -24,7 +24,17 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow deplo.ai to access your photos to attach screenshots to incident reports.",
+          "cameraPermission": "Allow deplo.ai to use the camera to capture incident screenshots."
+        }
+      ],
+      [
+        "expo-notifications"
+      ]
     ]
   }
 }

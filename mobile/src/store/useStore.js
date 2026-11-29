@@ -19,3 +19,11 @@ export const useAlertsStore = create((set) => ({
       alerts: state.alerts.map((a) => (a.id === id ? { ...a, status: 'open' } : a)),
     })),
 }));
+
+export const useIncidentsStore = create((set) => ({
+  incidents: {},
+  saveIncident: (incident) =>
+    set((state) => ({
+      incidents: { ...state.incidents, [incident.id]: incident },
+    })),
+}));

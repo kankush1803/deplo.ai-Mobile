@@ -3,6 +3,9 @@ import { View, Text, StyleSheet } from 'react-native';
 import { colors, radius } from '@/theme/theme';
 
 const STATUS_MAP = {
+  idle: { bg: colors.surfaceMuted, text: colors.textSecondary, label: 'Idle' },
+  sending: { bg: colors.primaryLight, text: colors.primaryDark, label: 'Sending' },
+  sent: { bg: colors.chipGreen, text: colors.success, label: 'Sent' },
   healthy: { bg: colors.chipGreen, text: colors.success, label: 'Healthy' },
   ready: { bg: colors.chipGreen, text: colors.success, label: 'Ready' },
   resolved: { bg: colors.chipGreen, text: colors.success, label: 'Resolved' },

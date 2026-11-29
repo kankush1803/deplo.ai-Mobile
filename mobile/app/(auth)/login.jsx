@@ -1,29 +1,70 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  ActivityIndicator,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
 import { secureStore } from '@/storage/secureStore';
 import { useAuthStore } from '@/store/useStore';
+import { api } from '@/services/api';
 import CircularIconButton from '@/components/ui/CircularIconButton';
 import { colors, radius, typography } from '@/theme/theme';
 
 export default function LoginScreen() {
   const router = useRouter();
   const setAuth = useAuthStore((s) => s.setAuth);
-  const [email, setEmail] = useState('ankush@deplo.ai');
-  const [password, setPassword] = useState('••••••••');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
-    if (!email.trim() || !password.trim()) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password.trim()) {
       setError('Please enter your email and password.');
       return;
     }
     setError('');
-    await secureStore.setToken('demo-jwt-token');
-    setAuth({ id: '1', name: 'Ankush Kumar', email: email.trim() }, 'demo-jwt-token');
-    router.replace('/(tabs)');
+    setLoading(true);
+    try {
+      let user = null;
+      let token = null;
+      try {
+        const { data } = await api.post('/auth/login', {
+          email: trimmedEmail,
+          password,
+        });
+        user = data.user;
+        token = data.token;
+      } catch (err) {
+        if (!process.env.EXPO_PUBLIC_API_URL && !err?.response) {
+          user = { id: '1', name: trimmedEmail.split('@')[0], email: trimmedEmail };
+          token = 'demo-jwt-token';
+        } else {
+          setError(err?.response?.data?.message || 'Login failed. Check your credentials.');
+          return;
+        }
+      }
+
+      if (!token) {
+        setError('Invalid response from server.');
+        return;
+      }
+
+      await secureStore.setToken(token);
+      setAuth(user || { email: trimmedEmail }, token);
+      router.replace('/(tabs)');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -74,10 +115,19 @@ export default function LoginScreen() {
           ) : null}
 
           <Pressable
-            style={({ pressed }) => [styles.button, pressed && { transform: [{ scale: 0.97 }] }]}
+            style={({ pressed }) => [
+              styles.button,
+              loading && { opacity: 0.7 },
+              pressed && { transform: [{ scale: 0.97 }] },
+            ]}
             onPress={handleLogin}
+            disabled={loading}
           >
-            <Text style={styles.buttonText}>Sign In</Text>
+            {loading ? (
+              <ActivityIndicator size="small" color={colors.textOnDark} />
+            ) : (
+              <Text style={styles.buttonText}>Sign In</Text>
+            )}
           </Pressable>
         </View>
 

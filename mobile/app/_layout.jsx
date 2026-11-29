@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -8,6 +9,18 @@ import { queryClient } from '@/query/queryClient';
 import { paperTheme, colors } from '@/theme/theme';
 
 export default function RootLayout() {
+  const appState = useRef(AppState.currentState);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (appState.current.match(/inactive|background/) && nextState === 'active') {
+        queryClient.invalidateQueries();
+      }
+      appState.current = nextState;
+    });
+    return () => sub.remove();
+  }, []);
+
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
@@ -27,6 +40,8 @@ export default function RootLayout() {
             <Stack.Screen name="projects/[id]/monitoring" />
             <Stack.Screen name="deployments/[id]/index" />
             <Stack.Screen name="deployments/[id]/logs" />
+            <Stack.Screen name="incidents/new" />
+            <Stack.Screen name="incidents/[id]" />
           </Stack>
         </PaperProvider>
       </QueryClientProvider>

@@ -3,6 +3,8 @@ import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/services/api';
 import { mockLogs } from '@/data/mockData';
 import CircularIconButton from '@/components/ui/CircularIconButton';
 import { colors, radius, typography } from '@/theme/theme';
@@ -19,7 +21,29 @@ export default function DeploymentLogsScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState('all');
 
-  const filteredLogs = mockLogs.filter((l) => (filter === 'all' ? true : l.level === filter));
+  const { data: logs = mockLogs } = useQuery({
+    queryKey: ['deployment-logs', id],
+    queryFn: async () => {
+      try {
+        const { data } = await api.get(`/deployments/${id}/logs`);
+        const raw = Array.isArray(data) ? data : data?.logs;
+        if (Array.isArray(raw) && raw.length > 0) {
+          return raw.map((l) => ({
+            id: l.id,
+            time: l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : l.time || '',
+            level: (l.level || 'info').toLowerCase(),
+            text: l.message || l.text || '',
+          }));
+        }
+        return mockLogs;
+      } catch {
+        return mockLogs;
+      }
+    },
+    enabled: !!id,
+  });
+
+  const filteredLogs = logs.filter((l) => (filter === 'all' ? true : l.level === filter));
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

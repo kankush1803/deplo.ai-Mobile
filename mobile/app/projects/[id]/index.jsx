@@ -16,12 +16,19 @@ export default function ProjectDetailsScreen() {
   const { data: projects = [] } = useProjects();
   const { data: deployments = [] } = useDeployments(id);
 
-  const project = projects.find((p) => p.id === id) || projects[0];
+  const project = projects.find((p) => p.id === id);
 
   if (!project) {
     return (
-      <SafeAreaView style={styles.safe}>
-        <Text style={styles.notFound}>Project not found</Text>
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <View style={{ padding: 24 }}>
+          <CircularIconButton
+            icon={ArrowLeft}
+            onPress={() => router.back()}
+            accessibilityLabel="Back"
+          />
+          <Text style={styles.notFound}>Project not found</Text>
+        </View>
       </SafeAreaView>
     );
   }
@@ -128,13 +135,19 @@ export default function ProjectDetailsScreen() {
         </View>
       </ScrollView>
 
-      {/* Sticky Bottom CTA */}
+        {/* Sticky Bottom CTA */}
       <View style={styles.stickyWrap}>
         <Pressable
           style={({ pressed }) => [styles.stickyBtn, pressed && { transform: [{ scale: 0.97 }] }]}
           onPress={() => router.push(`/projects/${project.id}/monitoring`)}
         >
           <Text style={styles.stickyBtnText}>Open Live Monitoring</Text>
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.reportBtn, pressed && { transform: [{ scale: 0.97 }] }]}
+          onPress={() => router.push('/incidents/new')}
+        >
+          <Text style={styles.reportBtnText}>Report Incident</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -225,9 +238,10 @@ const styles = StyleSheet.create({
     left: 24,
     right: 24,
     bottom: 20,
+    gap: 8,
   },
   stickyBtn: {
-    height: 58,
+    height: 54,
     borderRadius: radius.pill,
     backgroundColor: colors.ink,
     justifyContent: 'center',
@@ -239,4 +253,12 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   stickyBtnText: { color: colors.textOnDark, fontSize: 16, fontWeight: '700' },
+  reportBtn: {
+    height: 48,
+    borderRadius: radius.pill,
+    backgroundColor: colors.cardYellow,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  reportBtnText: { color: colors.ink, fontSize: 15, fontWeight: '700' },
 });

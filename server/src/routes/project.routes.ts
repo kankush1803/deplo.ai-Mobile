@@ -44,4 +44,36 @@ router.get('/:id', requireAuth, async (req, res) => {
   res.json({ success: true, project });
 });
 
+router.get('/:id/deployments', requireAuth, async (req, res) => {
+  const authReq = req as any;
+  const { id } = req.params;
+  const project = await prisma.project.findFirst({
+    where: { id, userId: authReq.userId },
+  });
+  if (!project) {
+    return res.status(404).json({ success: false, message: 'Project not found' });
+  }
+  const deployments = await prisma.deployment.findMany({
+    where: { projectId: id },
+    orderBy: { createdAt: 'desc' },
+  });
+  res.json({ success: true, deployments });
+});
+
+router.post('/:id/deployments/:deploymentId/retry', requireAuth, async (req, res) => {
+  const authReq = req as any;
+  const { id, deploymentId } = req.params;
+  const existing = await prisma.deployment.findFirst({
+    where: { id: deploymentId, projectId: id, userId: authReq.userId },
+  });
+  if (!existing) {
+    return res.status(404).json({ success: false, message: 'Deployment not found' });
+  }
+  const deployment = await prisma.deployment.update({
+    where: { id: deploymentId },
+    data: { status: 'queued' },
+  });
+  res.json({ success: true, deployment });
+});
+
 export default router;

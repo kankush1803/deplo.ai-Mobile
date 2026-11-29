@@ -160,6 +160,16 @@ export default function AlertsProgressScreen() {
               onAction={() => setTab(tab === 'all' ? 'open' : 'all')}
             />
 
+            <Pressable
+              onPress={() => router.push('/incidents/new')}
+              style={({ pressed }) => [
+                styles.reportBtn,
+                pressed && { transform: [{ scale: 0.97 }] },
+              ]}
+            >
+              <Text style={styles.reportBtnText}>Report Incident</Text>
+            </Pressable>
+
             <View style={{ gap: 12 }}>
               {filteredAlerts.map((item) => (
                 <View key={item.id} style={styles.alertRow}>
@@ -332,4 +342,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   resolveText: { fontSize: 12, fontWeight: '700', color: colors.success },
+  reportBtn: {
+    height: 52,
+    borderRadius: radius.pill,
+    backgroundColor: colors.ink,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  reportBtnText: { color: colors.textOnDark, fontSize: 15, fontWeight: '700' },
 });
