@@ -1,7 +1,7 @@
 {
   "name": "deplo-ai-mobile",
   "version": "1.0.0",
-  "main": "./App.jsx",
+  "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
