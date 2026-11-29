@@ -17,10 +17,11 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Camera, Image as ImageIcon } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { storage } from '@/storage/storage';
 import { api } from '@/services/api';
 import { useProjects } from '@/hooks/useProjects';
+import { useNetwork } from '@/hooks/useNetwork';
 import { useIncidentsStore } from '@/store/useStore';
 import CircularIconButton from '@/components/ui/CircularIconButton';
 import StatusBadge from '@/components/ui/StatusBadge';
@@ -33,13 +34,13 @@ const SEVERITIES = [
   { id: 'critical', bg: colors.dangerDim },
 ];
 
-async function persistImageLocally(tempUri) {
+async function persistImageLocally(tempUri, fileName = 'incident.jpg') {
   if (!tempUri || Platform.OS === 'web' || !FileSystem.documentDirectory) {
     return tempUri;
   }
   try {
-    const filename = `incident_${Date.now()}.jpg`;
-    const dest = `${FileSystem.documentDirectory}${filename}`;
+    const ext = fileName.includes('.') ? fileName.split('.').pop() : 'jpg';
+    const dest = `${FileSystem.documentDirectory}incident_${Date.now()}.${ext}`;
     await FileSystem.copyAsync({ from: tempUri, to: dest });
     return dest;
   } catch {
@@ -49,6 +50,7 @@ async function persistImageLocally(tempUri) {
 
 export default function NewIncidentScreen() {
   const router = useRouter();
+  const isOnline = useNetwork();
   const { data: projects = [] } = useProjects();
   const saveIncident = useIncidentsStore((s) => s.saveIncident);
   const draftIdRef = useRef(Date.now().toString());
@@ -58,9 +60,12 @@ export default function NewIncidentScreen() {
   const [projectId, setProjectId] = useState('');
   const [severity, setSeverity] = useState('medium');
   const [imageUri, setImageUri] = useState(null);
-  const [pendingImageUri, setPendingImageUri] = useState(null);
+  const [imageMimeType, setImageMimeType] = useState('image/jpeg');
+  const [imageFileName, setImageFileName] = useState('incident.jpg');
+  const [pendingAsset, setPendingAsset] = useState(null);
   const [pendingSource, setPendingSource] = useState(null);
   const [submitStatus, setSubmitStatus] = useState('idle');
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [draftSaved, setDraftSaved] = useState(false);
   const [error, setError] = useState(null);
   const [permError, setPermError] = useState(null);
@@ -75,6 +80,8 @@ export default function NewIncidentScreen() {
         if (latest.projectId) setProjectId(latest.projectId);
         if (latest.severity) setSeverity(latest.severity);
         if (latest.imageUri) setImageUri(latest.imageUri);
+        if (latest.imageMimeType) setImageMimeType(latest.imageMimeType);
+        if (latest.imageFileName) setImageFileName(latest.imageFileName);
       }
     });
   }, []);
@@ -161,7 +168,12 @@ export default function NewIncidentScreen() {
         quality: 0.8,
       });
       if (!result.canceled && result.assets?.[0]) {
-        setPendingImageUri(result.assets[0].uri);
+        const asset = result.assets[0];
+        setPendingAsset({
+          uri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+          fileName: asset.fileName || 'incident.jpg',
+        });
         setPendingSource('camera');
       }
     } catch {
@@ -184,7 +196,12 @@ export default function NewIncidentScreen() {
         quality: 0.8,
       });
       if (!result.canceled && result.assets?.[0]) {
-        setPendingImageUri(result.assets[0].uri);
+        const asset = result.assets[0];
+        setPendingAsset({
+          uri: asset.uri,
+          mimeType: asset.mimeType || 'image/jpeg',
+          fileName: asset.fileName || 'incident.jpg',
+        });
         setPendingSource('gallery');
       }
     } catch {
@@ -193,16 +210,18 @@ export default function NewIncidentScreen() {
   };
 
   const confirmPhoto = async () => {
-    if (!pendingImageUri) return;
-    const localUri = await persistImageLocally(pendingImageUri);
+    if (!pendingAsset?.uri) return;
+    const localUri = await persistImageLocally(pendingAsset.uri, pendingAsset.fileName);
     setImageUri(localUri);
-    setPendingImageUri(null);
+    setImageMimeType(pendingAsset.mimeType || 'image/jpeg');
+    setImageFileName(pendingAsset.fileName || 'incident.jpg');
+    setPendingAsset(null);
     setPendingSource(null);
   };
 
   const retakePhoto = () => {
     const src = pendingSource;
-    setPendingImageUri(null);
+    setPendingAsset(null);
     setPendingSource(null);
     if (src === 'camera') captureImage();
     else pickImage();
@@ -216,6 +235,8 @@ export default function NewIncidentScreen() {
       projectId,
       severity,
       imageUri,
+      imageMimeType,
+      imageFileName,
     });
     setError(null);
     setDraftSaved(true);
@@ -230,6 +251,7 @@ export default function NewIncidentScreen() {
     }
 
     setSubmitStatus('sending');
+    setUploadProgress(0);
     setError(null);
 
     try {
@@ -238,31 +260,38 @@ export default function NewIncidentScreen() {
       formData.append('description', description.trim());
       formData.append('projectId', projectId);
       formData.append('severity', severity);
-      if (imageUri) {
-        formData.append('image', {
-          uri: imageUri,
-          type: 'image/jpeg',
-          name: 'incident.jpg',
-        });
-      }
 
-      let responseData = null;
-      try {
-        const { data } = await api.post('/incidents', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-        responseData = data;
-      } catch (err) {
-        if (!process.env.EXPO_PUBLIC_API_URL && !err?.response) {
-          // Local demo fallback when no backend API is configured/running
-          responseData = { id: `inc_${Date.now()}`, imageUrl: imageUri || null };
+      if (imageUri) {
+        if (Platform.OS === 'web') {
+          const blob = await (await fetch(imageUri)).blob();
+          formData.append('image', blob, imageFileName || 'incident.jpg');
         } else {
-          throw err;
+          formData.append('image', {
+            uri: imageUri,
+            type: imageMimeType || 'image/jpeg',
+            name: imageFileName || 'incident.jpg',
+          });
         }
       }
 
-      const incidentId = String(responseData?.id || responseData?.incidentId || Date.now());
-      const remoteImageUrl = responseData?.imageUrl || responseData?.url || null;
+      const headers =
+        Platform.OS === 'web'
+          ? { 'Content-Type': undefined }
+          : { 'Content-Type': 'multipart/form-data' };
+
+      const { data } = await api.post('/incidents', formData, {
+        headers,
+        transformRequest: (d) => d,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent.total) {
+            const pct = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+            setUploadProgress(pct);
+          }
+        },
+      });
+
+      const incidentId = String(data?.id || data?.incidentId);
+      const remoteImageUrl = data?.imageUrl || data?.url || null;
 
       saveIncident({
         id: incidentId,
@@ -270,6 +299,7 @@ export default function NewIncidentScreen() {
         description: description.trim(),
         projectId,
         severity,
+        imageUrl: remoteImageUrl,
         remoteImageUrl,
         imageUri,
       });
@@ -280,7 +310,8 @@ export default function NewIncidentScreen() {
     } catch (err) {
       setSubmitStatus('failed');
       setError(
-        err?.response?.data?.message || 'Failed to submit incident. Check your connection and retry.'
+        err?.response?.data?.message ||
+          'Failed to submit incident. Check your connection and retry.'
       );
     }
   };
@@ -387,9 +418,9 @@ export default function NewIncidentScreen() {
               </View>
             ) : null}
 
-            {pendingImageUri ? (
+            {pendingAsset?.uri ? (
               <View style={styles.previewWrap}>
-                <Image source={{ uri: pendingImageUri }} style={styles.previewImage} />
+                <Image source={{ uri: pendingAsset.uri }} style={styles.previewImage} />
                 <View style={styles.previewActions}>
                   <Pressable style={styles.usePhotoBtn} onPress={confirmPhoto}>
                     <Text style={styles.usePhotoText}>Use photo</Text>
@@ -410,6 +441,23 @@ export default function NewIncidentScreen() {
               </View>
             ) : null}
           </View>
+
+          {submitStatus === 'sending' ? (
+            <View style={styles.progressWrap}>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${uploadProgress}%` }]} />
+              </View>
+              <Text style={styles.progressText}>Uploading {uploadProgress}%</Text>
+            </View>
+          ) : null}
+
+          {!isOnline ? (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorText}>
+                Offline: will retry when you're back online
+              </Text>
+            </View>
+          ) : null}
 
           {error ? (
             <View style={styles.errorBanner}>
@@ -438,7 +486,7 @@ export default function NewIncidentScreen() {
               ) : null}
               <Text style={styles.submitBtnText}>
                 {submitStatus === 'sending'
-                  ? 'Sending...'
+                  ? `Sending (${uploadProgress}%)...`
                   : submitStatus === 'failed'
                   ? 'Retry'
                   : 'Submit Incident'}
@@ -534,6 +582,25 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   removeText: { color: colors.danger, fontSize: 13, fontWeight: '700' },
+  progressWrap: { marginBottom: 12 },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.border,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.primaryDark,
+  },
+  progressText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 6,
+    fontWeight: '600',
+  },
   errorBanner: {
     backgroundColor: colors.dangerDim,
     padding: 12,

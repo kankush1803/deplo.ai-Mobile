@@ -27,3 +27,8 @@ export const useIncidentsStore = create((set) => ({
       incidents: { ...state.incidents, [incident.id]: incident },
     })),
 }));
+
+export const useAppStatusStore = create((set) => ({
+  permissionRevoked: false,
+  setPermissionRevoked: (permissionRevoked) => set({ permissionRevoked }),
+}));

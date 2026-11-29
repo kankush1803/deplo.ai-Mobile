@@ -1,19 +1,87 @@
-import React, { useState } from 'react';
-import { View, Text, Switch, Pressable, ScrollView, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  Switch,
+  Pressable,
+  ScrollView,
+  Alert,
+  Linking,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Bell, ShieldCheck, Cloud, LogOut } from 'lucide-react-native';
+import { Bell, ShieldCheck, Cloud, LogOut, Send } from 'lucide-react-native';
 import { secureStore } from '@/storage/secureStore';
-import { useAuthStore } from '@/store/useStore';
+import { storage } from '@/storage/storage';
+import { notificationService } from '@/services/notifications';
+import { useAuthStore, useAppStatusStore } from '@/store/useStore';
 import { colors, radius, typography } from '@/theme/theme';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const clearAuth = useAuthStore((s) => s.clearAuth);
-  const [pushEnabled, setPushEnabled] = useState(true);
-  const [outageAlerts, setOutageAlerts] = useState(true);
-  const [buildFailures, setBuildFailures] = useState(true);
+  const permissionRevoked = useAppStatusStore((s) => s.permissionRevoked);
+  const setPermissionRevoked = useAppStatusStore((s) => s.setPermissionRevoked);
+
+  const [loaded, setLoaded] = useState(false);
+  const [settings, setSettings] = useState({
+    pushEnabled: true,
+    outageAlerts: true,
+    buildFailures: true,
+  });
+
+  useEffect(() => {
+    storage.getSettings().then((saved) => {
+      setSettings(saved);
+      setLoaded(true);
+    });
+  }, []);
+
+  const updateSetting = async (key, value) => {
+    const next = await storage.saveSettings({ [key]: value });
+    setSettings(next);
+  };
+
+  const handlePushToggle = async (value) => {
+    if (!value) {
+      await updateSetting('pushEnabled', false);
+      return;
+    }
+
+    const { status, canAskAgain } = await notificationService.getPermissionStatus();
+    if (status !== 'granted' && !canAskAgain) {
+      Alert.alert(
+        'Notifications Disabled',
+        'Notifications are turned off in system settings. Open Settings to enable them.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open Settings', onPress: () => Linking.openSettings() },
+        ]
+      );
+      await updateSetting('pushEnabled', false);
+      return;
+    }
+
+    const { granted } = await notificationService.registerForPushNotificationsAsync();
+    if (!granted) {
+      await updateSetting('pushEnabled', false);
+      return;
+    }
+
+    setPermissionRevoked(false);
+    await updateSetting('pushEnabled', true);
+  };
+
+  const handleTestNotification = async () => {
+    await notificationService.sendLocalNotification({
+      title: 'deplo.ai test',
+      body: 'Notifications are working',
+      data: { path: '/(tabs)/alerts' },
+    });
+  };
 
   const handleLogout = async () => {
     await secureStore.deleteToken();
@@ -42,50 +110,77 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {permissionRevoked ? (
+          <Pressable
+            style={styles.revokedBanner}
+            onPress={() => Linking.openSettings()}
+          >
+            <Text style={styles.revokedText}>
+              Notifications are turned off in system settings. Tap to open Settings.
+            </Text>
+          </Pressable>
+        ) : null}
+
         <Text style={styles.sectionLabel}>NOTIFICATIONS</Text>
         <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconCircle, { backgroundColor: colors.primaryLight }]}>
-                <Bell size={18} color={colors.ink} />
-              </View>
-              <Text style={styles.rowText}>Push Notifications</Text>
+          {!loaded ? (
+            <View style={{ padding: 20, alignItems: 'center' }}>
+              <ActivityIndicator size="small" color={colors.ink} />
             </View>
-            <Switch
-              value={pushEnabled}
-              onValueChange={setPushEnabled}
-              trackColor={{ false: colors.border, true: colors.ink }}
-            />
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconCircle, { backgroundColor: colors.chipPink }]}>
-                <ShieldCheck size={18} color={colors.ink} />
+          ) : (
+            <>
+              <View style={styles.row}>
+                <View style={styles.rowLeft}>
+                  <View style={[styles.iconCircle, { backgroundColor: colors.primaryLight }]}>
+                    <Bell size={18} color={colors.ink} />
+                  </View>
+                  <Text style={styles.rowText}>Push Notifications</Text>
+                </View>
+                <Switch
+                  value={settings.pushEnabled}
+                  onValueChange={handlePushToggle}
+                  trackColor={{ false: colors.border, true: colors.ink }}
+                />
               </View>
-              <Text style={styles.rowText}>Outage Alerts</Text>
-            </View>
-            <Switch
-              value={outageAlerts}
-              onValueChange={setOutageAlerts}
-              trackColor={{ false: colors.border, true: colors.ink }}
-            />
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconCircle, { backgroundColor: colors.cardYellow }]}>
-                <Cloud size={18} color={colors.ink} />
+              <View style={styles.divider} />
+              <View style={styles.row}>
+                <View style={styles.rowLeft}>
+                  <View style={[styles.iconCircle, { backgroundColor: colors.chipPink }]}>
+                    <ShieldCheck size={18} color={colors.ink} />
+                  </View>
+                  <Text style={styles.rowText}>Outage Alerts</Text>
+                </View>
+                <Switch
+                  value={settings.outageAlerts}
+                  onValueChange={(val) => updateSetting('outageAlerts', val)}
+                  trackColor={{ false: colors.border, true: colors.ink }}
+                />
               </View>
-              <Text style={styles.rowText}>Failed Build Alerts</Text>
-            </View>
-            <Switch
-              value={buildFailures}
-              onValueChange={setBuildFailures}
-              trackColor={{ false: colors.border, true: colors.ink }}
-            />
-          </View>
+              <View style={styles.divider} />
+              <View style={styles.row}>
+                <View style={styles.rowLeft}>
+                  <View style={[styles.iconCircle, { backgroundColor: colors.cardYellow }]}>
+                    <Cloud size={18} color={colors.ink} />
+                  </View>
+                  <Text style={styles.rowText}>Failed Build Alerts</Text>
+                </View>
+                <Switch
+                  value={settings.buildFailures}
+                  onValueChange={(val) => updateSetting('buildFailures', val)}
+                  trackColor={{ false: colors.border, true: colors.ink }}
+                />
+              </View>
+            </>
+          )}
         </View>
+
+        <Pressable
+          style={({ pressed }) => [styles.testBtn, pressed && { transform: [{ scale: 0.97 }] }]}
+          onPress={handleTestNotification}
+        >
+          <Send size={17} color={colors.ink} />
+          <Text style={styles.testBtnText}>Send test notification</Text>
+        </Pressable>
 
         <Text style={styles.sectionLabel}>CONNECTED PROVIDERS</Text>
         <View style={styles.card}>
@@ -125,7 +220,7 @@ const styles = StyleSheet.create({
     padding: 18,
     borderRadius: radius.lg,
     gap: 14,
-    marginBottom: 28,
+    marginBottom: 20,
   },
   avatar: {
     width: 56,
@@ -145,6 +240,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   proPillText: { color: colors.textOnDark, fontSize: 12, fontWeight: '700' },
+  revokedBanner: {
+    backgroundColor: colors.dangerDim,
+    padding: 14,
+    borderRadius: radius.md,
+    marginBottom: 20,
+  },
+  revokedText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
   sectionLabel: {
     fontSize: 12,
     fontWeight: '700',
@@ -158,7 +260,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: 24,
+    marginBottom: 20,
   },
   row: {
     flexDirection: 'row',
@@ -184,6 +286,17 @@ const styles = StyleSheet.create({
   },
   connectedText: { color: colors.success, fontSize: 12, fontWeight: '700' },
   divider: { height: 1, backgroundColor: colors.border, marginHorizontal: 16 },
+  testBtn: {
+    height: 52,
+    borderRadius: radius.pill,
+    backgroundColor: colors.cardYellow,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 24,
+  },
+  testBtnText: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   logoutBtn: {
     height: 56,
     flexDirection: 'row',

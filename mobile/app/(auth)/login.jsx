@@ -13,10 +13,53 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
 import { secureStore } from '@/storage/secureStore';
+import { storage } from '@/storage/storage';
+import { notificationService } from '@/services/notifications';
 import { useAuthStore } from '@/store/useStore';
 import { api } from '@/services/api';
 import CircularIconButton from '@/components/ui/CircularIconButton';
 import { colors, radius, typography } from '@/theme/theme';
+
+function promptNotificationPermissionIfUndetermined() {
+  return new Promise((resolve) => {
+    if (Platform.OS === 'web') {
+      resolve();
+      return;
+    }
+    notificationService
+      .getPermissionStatus()
+      .then(({ status }) => {
+        if (status !== 'undetermined') {
+          resolve();
+          return;
+        }
+        const { Alert } = require('react-native');
+        Alert.alert(
+          'Deployment Alerts',
+          'Get notified when a deployment finishes or fails',
+          [
+            {
+              text: 'Not now',
+              style: 'cancel',
+              onPress: async () => {
+                await storage.saveSettings({ pushEnabled: false });
+                resolve();
+              },
+            },
+            {
+              text: 'Enable',
+              onPress: async () => {
+                const { granted } = await notificationService.registerForPushNotificationsAsync();
+                await storage.saveSettings({ pushEnabled: granted });
+                resolve();
+              },
+            },
+          ]
+        );
+      })
+      .catch(() => resolve());
+  });
+}
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -61,6 +104,7 @@ export default function LoginScreen() {
 
       await secureStore.setToken(token);
       setAuth(user || { email: trimmedEmail }, token);
+      await promptNotificationPermissionIfUndetermined();
       router.replace('/(tabs)');
     } finally {
       setLoading(false);

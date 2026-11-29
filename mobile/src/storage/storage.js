@@ -5,6 +5,13 @@ const KEYS = {
   dashboardPrefs: 'deplo_dashboard_prefs',
   incidentDrafts: 'deplo_incident_drafts',
   settings: 'deplo_settings',
+  notifiedKeys: 'deplo_notified_keys',
+};
+
+const DEFAULT_SETTINGS = {
+  pushEnabled: true,
+  outageAlerts: true,
+  buildFailures: true,
 };
 
 export const storage = {
@@ -50,9 +57,21 @@ export const storage = {
     await this.set(KEYS.incidentDrafts, current.filter((d) => d.id !== id));
   },
   async getSettings() {
-    return this.get(KEYS.settings, { notifications: true });
+    const saved = await this.get(KEYS.settings, {});
+    return { ...DEFAULT_SETTINGS, ...(saved || {}) };
   },
-  async saveSettings(settings) {
-    await this.set(KEYS.settings, settings);
+  async saveSettings(partial) {
+    const current = await this.getSettings();
+    const merged = { ...current, ...partial };
+    await this.set(KEYS.settings, merged);
+    return merged;
+  },
+  async getNotifiedKeys() {
+    return this.get(KEYS.notifiedKeys, []);
+  },
+  async addNotifiedKey(key) {
+    const current = await this.getNotifiedKeys();
+    const updated = [...current.filter((k) => k !== key), key].slice(-50);
+    await this.set(KEYS.notifiedKeys, updated);
   },
 };

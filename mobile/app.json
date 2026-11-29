@@ -33,7 +33,10 @@
         }
       ],
       [
-        "expo-notifications"
+        "expo-notifications",
+        {
+          "color": "#1A1A1A"
+        }
       ]
     ]
   }

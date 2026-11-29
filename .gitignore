@@ -35,5 +35,9 @@ logs
 # Prisma
 prisma/migrations/
 
+# Uploads
+server/uploads/*
+!server/uploads/.gitkeep
+
 # OS
 Thumbs.db

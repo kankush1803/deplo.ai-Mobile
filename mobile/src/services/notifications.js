@@ -1,49 +1,134 @@
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
-try {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
-  });
-} catch {
-  // Notifications not fully supported on this platform
+let currentPath = '';
+let handlerConfigured = false;
+
+export function setCurrentPath(path) {
+  currentPath = path || '';
 }
 
+export function getCurrentPath() {
+  return currentPath;
+}
+
+export function getNotificationsModule() {
+  if (Platform.OS === 'web') return null;
+  try {
+    const Notifications = require('expo-notifications');
+    if (!handlerConfigured && Notifications?.setNotificationHandler) {
+      handlerConfigured = true;
+      try {
+        Notifications.setNotificationHandler({
+          handleNotification: async (notification) => {
+            const targetPath = notification?.request?.content?.data?.path;
+            if (targetPath && currentPath && targetPath === currentPath) {
+              return {
+                shouldShowBanner: false,
+                shouldShowList: false,
+                shouldPlaySound: false,
+                shouldSetBadge: false,
+              };
+            }
+            return {
+              shouldShowBanner: true,
+              shouldShowList: true,
+              shouldPlaySound: true,
+              shouldSetBadge: false,
+            };
+          },
+        });
+      } catch {
+        // Ignore handler setup failure on unsupported platforms
+      }
+    }
+    return Notifications;
+  } catch {
+    return null;
+  }
+}
+
+// Configure handler on native immediately if available
+getNotificationsModule();
+
 export const notificationService = {
-  async registerForPushNotificationsAsync() {
-    if (Platform.OS === 'web') {
-      return null;
+  async getPermissionStatus() {
+    const Notifications = getNotificationsModule();
+    if (!Notifications) {
+      return { status: 'denied', canAskAgain: false };
     }
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', {
-        name: 'default',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#0EA5E9',
-      });
+    try {
+      const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+      return { status, canAskAgain: canAskAgain ?? true };
+    } catch {
+      return { status: 'denied', canAskAgain: false };
     }
-
-    const { status } = await Notifications.requestPermissionsAsync();
-    if (status !== 'granted') {
-      return null;
-    }
-
-    const token = (await Notifications.getExpoPushTokenAsync()).data;
-    return token;
   },
 
-  async sendLocalNotification({ title, body, data }) {
-    if (Platform.OS === 'web') {
-      return;
+  async requestPermission() {
+    const Notifications = getNotificationsModule();
+    if (!Notifications) {
+      return { granted: false, canAskAgain: false };
     }
-    await Notifications.scheduleNotificationAsync({
-      content: { title, body, data },
-      trigger: null,
-    });
+    try {
+      const { status, canAskAgain } = await Notifications.requestPermissionsAsync();
+      return { granted: status === 'granted', canAskAgain: canAskAgain ?? false };
+    } catch {
+      return { granted: false, canAskAgain: false };
+    }
+  },
+
+  async registerForPushNotificationsAsync() {
+    const Notifications = getNotificationsModule();
+    if (!Notifications) {
+      return { granted: false, token: null };
+    }
+
+    try {
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('default', {
+          name: 'default',
+          importance: Notifications.AndroidImportance.HIGH,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#1A1A1A',
+        });
+      }
+    } catch {
+      // Ignore channel setup errors
+    }
+
+    const { granted } = await this.requestPermission();
+    if (!granted) {
+      return { granted: false, token: null };
+    }
+
+    let token = null;
+    try {
+      const res = await Notifications.getExpoPushTokenAsync();
+      token = res?.data ?? null;
+    } catch {
+      // Remote push tokens are unsupported in Expo Go SDK 53+; local notifications still work
+      token = null;
+    }
+
+    return { granted: true, token };
+  },
+
+  async sendLocalNotification({ title, body, data = {} }) {
+    const Notifications = getNotificationsModule();
+    if (!Notifications) return;
+
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title,
+          body,
+          data,
+        },
+        trigger: null,
+      });
+    } catch {
+      // Ignore scheduling failures
+    }
   },
 };
 

@@ -1,36 +1,62 @@
-import { useEffect, useState } from 'react';
-import * as Notifications from 'expo-notifications';
-import { notificationService } from '@/services/notifications';
+import { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
+import { useRouter } from 'expo-router';
+import { getNotificationsModule } from '@/services/notifications';
 import { useAuthStore } from '@/store/useStore';
 
-export function useNotifications({ onNotificationTap }) {
-  const [token, setToken] = useState(null);
-  const [granted, setGranted] = useState(null);
+export function useNotificationSetup() {
+  const router = useRouter();
+  const token = useAuthStore((s) => s.token);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+
+  const handledIdsRef = useRef(new Set());
+  const pendingPathRef = useRef(null);
 
   useEffect(() => {
-    const register = async () => {
-      const t = await notificationService.registerForPushNotificationsAsync();
-      setToken(t);
-      setGranted(t !== null);
-    };
-    register();
-  }, []);
+    if (token && pendingPathRef.current) {
+      const target = pendingPathRef.current;
+      pendingPathRef.current = null;
+      router.push(target);
+    }
+  }, [token, router]);
 
   useEffect(() => {
-    const sub1 = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data;
-      if (data) {
-        onNotificationTap(data);
+    if (Platform.OS === 'web') return;
+
+    const Notifications = getNotificationsModule();
+    if (!Notifications) return;
+
+    const handleResponse = (response) => {
+      if (!response) return;
+      const identifier = response?.notification?.request?.identifier;
+      if (identifier && handledIdsRef.current.has(identifier)) {
+        return;
       }
-    });
-    const sub2 = Notifications.addNotificationReceivedListener(() => {});
-    return () => {
-      sub1.remove();
-      sub2.remove();
-    };
-  }, [onNotificationTap]);
+      if (identifier) {
+        handledIdsRef.current.add(identifier);
+      }
 
-  return { token, granted };
+      const path = response?.notification?.request?.content?.data?.path;
+      if (!path) return;
+
+      if (!tokenRef.current) {
+        pendingPathRef.current = path;
+        return;
+      }
+      router.push(path);
+    };
+
+    Notifications.getLastNotificationResponseAsync?.()
+      .then(handleResponse)
+      .catch(() => {});
+
+    const sub = Notifications.addNotificationResponseReceivedListener?.(handleResponse);
+    return () => {
+      sub?.remove?.();
+    };
+  }, [router]);
 }
 
-export default useNotifications;
+export const useNotifications = useNotificationSetup;
+export default useNotificationSetup;

@@ -1,40 +1,51 @@
-import { Router, Request } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
+import multer from 'multer';
+import { z } from 'zod';
 import { authMiddleware, requireAuth } from '../middleware/auth.middleware';
 import { prisma } from '../utils/prisma';
+import {
+  upload,
+  uploadImageBuffer,
+  UnsupportedMediaTypeError,
+} from '../utils/upload';
 
 const router = Router();
 
-function parseMultipartFields(req: Request): Promise<Record<string, string>> {
-  return new Promise((resolve) => {
-    const contentType = req.headers['content-type'] || '';
-    const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
-    if (!boundaryMatch) {
-      return resolve({});
-    }
-    const boundary = boundaryMatch[1] || boundaryMatch[2];
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      const raw = Buffer.concat(chunks).toString('latin1');
-      const parts = raw.split(`--${boundary}`);
-      const fields: Record<string, string> = {};
-      for (const part of parts) {
-        const headerEnd = part.indexOf('\r\n\r\n');
-        if (headerEnd === -1) continue;
-        const headers = part.slice(0, headerEnd);
-        const nameMatch = headers.match(/name="([^"]+)"/);
-        if (!nameMatch) continue;
-        const fieldName = nameMatch[1];
-        if (headers.includes('filename=')) {
-          fields[fieldName] = 'uploaded';
-          continue;
-        }
-        const value = part.slice(headerEnd + 4).replace(/\r\n$/, '');
-        fields[fieldName] = Buffer.from(value, 'latin1').toString('utf8');
+const createIncidentSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required'),
+  description: z.string().trim().min(1, 'Description is required'),
+  projectId: z.string().trim().min(1, 'Project is required'),
+  severity: z.enum(['low', 'medium', 'high', 'critical']).default('medium'),
+});
+
+function handleImageUpload(req: Request, res: Response, next: NextFunction) {
+  upload.single('image')(req, res, (err: unknown) => {
+    if (!err) return next();
+
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({
+          success: false,
+          message: 'Image must be 5 MB or smaller',
+        });
       }
-      resolve(fields);
+      return res.status(400).json({
+        success: false,
+        message: err.message,
+      });
+    }
+
+    if (err instanceof UnsupportedMediaTypeError) {
+      return res.status(415).json({
+        success: false,
+        message: err.message,
+      });
+    }
+
+    return res.status(400).json({
+      success: false,
+      message: (err as Error)?.message || 'Invalid file upload',
     });
-    req.on('error', () => resolve({}));
   });
 }
 
@@ -45,29 +56,42 @@ router.get('/', requireAuth, async (req, res) => {
   const incidents = await prisma.incident.findMany({
     where: { userId: authReq.userId },
     orderBy: { createdAt: 'desc' },
+    include: { attachments: true },
   });
   res.json({ success: true, incidents });
 });
 
-router.post('/', requireAuth, async (req, res) => {
+router.post('/', requireAuth, handleImageUpload, async (req, res) => {
   const authReq = req as any;
-  const contentType = req.headers['content-type'] || '';
-  const body = contentType.includes('multipart/form-data')
-    ? await parseMultipartFields(req)
-    : req.body || {};
-
-  const { title, description, projectId, severity = 'medium', imageUrl } = body;
-  if (!title || !description || !projectId) {
-    return res
-      .status(400)
-      .json({ success: false, message: 'title, description, and projectId are required' });
+  const parsed = createIncidentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const message = parsed.error.errors.map((e) => e.message).join(', ');
+    return res.status(400).json({ success: false, message });
   }
+
+  const { title, description, projectId, severity } = parsed.data;
 
   const project = await prisma.project.findFirst({
     where: { id: projectId, userId: authReq.userId },
   });
   if (!project) {
     return res.status(404).json({ success: false, message: 'Project not found' });
+  }
+
+  let imageUrl: string | null = null;
+  if (req.file) {
+    try {
+      imageUrl = await uploadImageBuffer(
+        req.file.buffer,
+        req.file.mimetype,
+        req.file.originalname
+      );
+    } catch {
+      return res.status(502).json({
+        success: false,
+        message: 'Image upload failed, please retry',
+      });
+    }
   }
 
   const incident = await prisma.incident.create({
@@ -77,17 +101,26 @@ router.post('/', requireAuth, async (req, res) => {
       projectId,
       severity,
       status: 'open',
-      imageUrl: imageUrl || null,
+      imageUrl,
       userId: authReq.userId,
+      ...(imageUrl
+        ? {
+            attachments: {
+              create: { url: imageUrl },
+            },
+          }
+        : {}),
     },
+    include: { attachments: true },
   });
 
-  res.status(201).json({
+  return res.status(201).json({
+    ...incident,
     success: true,
     id: incident.id,
     incidentId: incident.id,
     imageUrl: incident.imageUrl,
-    incident,
+    url: incident.imageUrl,
   });
 });
 
