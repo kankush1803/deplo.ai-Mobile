@@ -1,6 +1,5 @@
 import React from 'react';
 import { View, Pressable, Text, StyleSheet, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
 import { Home, FolderGit2, Bell, Settings } from 'lucide-react-native';
 import { useAlertsStore } from '@/store/useStore';
 import { colors, radius } from '@/theme/theme';
@@ -13,34 +12,19 @@ const TAB_ICONS = {
 };
 
 export default function FloatingBottomNav({ state, navigation }) {
-  const router = useRouter();
   const openAlertsCount = useAlertsStore(
     (s) => s.alerts.filter((a) => a.status === 'open').length
   );
 
-  const routes = state?.routes || [];
-
   return (
     <View style={styles.wrapper} pointerEvents="box-none">
       <View style={styles.pill}>
-        {routes.map((route, index) => {
-          const isFocused = state?.index === index;
+        {state.routes.map((route, index) => {
+          const isFocused = state.index === index;
           const Icon = TAB_ICONS[route.name] || Home;
 
           const onPress = () => {
-            if (navigation && typeof navigation.navigate === 'function') {
-              const event = navigation.emit?.({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!isFocused && !event?.defaultPrevented) {
-                navigation.navigate(route.name);
-              }
-            } else {
-              const target = route.name === 'index' ? '/(tabs)' : `/(tabs)/${route.name}`;
-              router.navigate(target);
-            }
+            navigation.navigate(route.name);
           };
 
           return (
