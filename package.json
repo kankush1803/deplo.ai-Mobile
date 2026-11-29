@@ -1,14 +1,17 @@
 {
-  "name": "deplo-ai-monorepo",
+  "name": "deplo-ai-mobile",
   "version": "1.0.0",
   "description": "deplo.ai Mobile - deployment monitoring mobile application",
   "private": true,
   "scripts": {
-    "dev:mobile": "cd mobile && npm start",
-    "dev:server": "cd server && npm run dev",
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:mobile\"",
-    "install:all": "cd mobile && npm install && cd ../server && npm install"
+    "dev:mobile": "npm start --workspace=mobile",
+    "dev:server": "npm run dev --workspace=server",
+    "dev": "concurrently \"npm run dev:mobile\" \"npm run dev:server\""
   },
+  "workspaces": [
+    "mobile",
+    "server"
+  ],
   "devDependencies": {
     "concurrently": "^9.0.1"
   }

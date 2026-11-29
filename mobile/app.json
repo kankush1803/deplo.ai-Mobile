@@ -4,7 +4,6 @@
     "slug": "deplo-ai-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "scheme": "deploai",
     "userInterfaceStyle": "light",
     "updates": {
       "fallbackToCacheTimeout": 0
@@ -13,18 +12,13 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.deploai.mobile"
+      "supportsTablet": true
     },
-    "android": {
-      "package": "com.deploai.mobile"
-    },
-    "web": {
-      "bundler": "metro"
-    },
+    "android": {},
+    "web": {},
     "plugins": [
-      "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-status-bar"
     ]
   }
 }
