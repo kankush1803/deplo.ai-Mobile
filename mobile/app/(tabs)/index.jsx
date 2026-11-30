@@ -43,9 +43,11 @@ export default function DashboardScreen() {
   ];
 
   const filteredProjects = projects.filter((p) => {
+    const q = query.toLowerCase();
     const matchesQuery =
-      p.name.toLowerCase().includes(query.toLowerCase()) ||
-      p.framework.toLowerCase().includes(query.toLowerCase());
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.framework || '').toLowerCase().includes(q) ||
+      (p.provider || '').toLowerCase().includes(q);
     const matchesCat = selectedCategory === 'all' || p.status === selectedCategory;
     return matchesQuery && matchesCat;
   });
@@ -140,15 +142,46 @@ export default function DashboardScreen() {
 
         {/* Large Pastel Project Cards */}
         <View style={styles.cardsStack}>
-          {filteredProjects.slice(0, 2).map((project, index) => (
-            <PastelProjectCard
-              key={project.id}
-              project={project}
-              variant={CARD_VARIANTS[index % CARD_VARIANTS.length]}
-              onPress={() => router.push(`/projects/${project.id}`)}
-              onStartPress={() => router.push(`/projects/${project.id}/deployments`)}
-            />
-          ))}
+          {projects.length === 0 ? (
+            <Pressable
+              onPress={() => router.push('/providers/connect')}
+              style={{
+                backgroundColor: colors.cardYellow,
+                borderRadius: radius.lg,
+                padding: 24,
+                alignItems: 'center',
+                gap: 10,
+              }}
+            >
+              <Text style={{ ...typography.title, color: colors.ink }}>
+                Connect Vercel or GitHub
+              </Text>
+              <Text style={{ ...typography.body, color: colors.textSecondary, textAlign: 'center' }}>
+                Link your account to monitor live projects, builds, and logs.
+              </Text>
+              <View
+                style={{
+                  backgroundColor: colors.ink,
+                  paddingHorizontal: 18,
+                  paddingVertical: 10,
+                  borderRadius: radius.pill,
+                  marginTop: 4,
+                }}
+              >
+                <Text style={{ color: colors.textOnDark, fontWeight: '700' }}>Connect Now</Text>
+              </View>
+            </Pressable>
+          ) : (
+            filteredProjects.slice(0, 2).map((project, index) => (
+              <PastelProjectCard
+                key={project.id}
+                project={project}
+                variant={CARD_VARIANTS[index % CARD_VARIANTS.length]}
+                onPress={() => router.push(`/projects/${project.id}`)}
+                onStartPress={() => router.push(`/projects/${project.id}/deployments`)}
+              />
+            ))
+          )}
         </View>
 
         {/* Ongoing / Recent Deployments */}
@@ -195,7 +228,9 @@ export default function DashboardScreen() {
                         {dep.status === 'ready'
                           ? '100% Ready'
                           : dep.status === 'building'
-                          ? '65% Building'
+                          ? 'Building...'
+                          : dep.status === 'queued'
+                          ? 'Queued'
                           : 'Failed'}
                       </Text>
                     </View>

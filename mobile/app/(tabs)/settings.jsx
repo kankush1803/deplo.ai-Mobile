@@ -12,11 +12,16 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Bell, ShieldCheck, Cloud, LogOut, Send } from 'lucide-react-native';
+import { Bell, ShieldCheck, Cloud, LogOut, Send, RefreshCw, Link2 } from 'lucide-react-native';
 import { secureStore } from '@/storage/secureStore';
 import { storage } from '@/storage/storage';
 import { notificationService } from '@/services/notifications';
 import { useAuthStore, useAppStatusStore } from '@/store/useStore';
+import {
+  useProviderConnections,
+  useSyncProviders,
+  useDisconnectProvider,
+} from '@/hooks/useProviders';
 import { colors, radius, typography } from '@/theme/theme';
 
 export default function SettingsScreen() {
@@ -32,6 +37,25 @@ export default function SettingsScreen() {
     outageAlerts: true,
     buildFailures: true,
   });
+
+  const { data: connections = [] } = useProviderConnections();
+  const syncMutation = useSyncProviders();
+  const disconnectMutation = useDisconnectProvider();
+
+  const handleDisconnect = (providerId, label) => {
+    Alert.alert(
+      `Disconnect ${label}?`,
+      `Your ${label} token will be removed from the server.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Disconnect',
+          style: 'destructive',
+          onPress: () => disconnectMutation.mutate(providerId),
+        },
+      ]
+    );
+  };
 
   useEffect(() => {
     storage.getSettings().then((saved) => {
@@ -182,19 +206,87 @@ export default function SettingsScreen() {
           <Text style={styles.testBtnText}>Send test notification</Text>
         </Pressable>
 
-        <Text style={styles.sectionLabel}>CONNECTED PROVIDERS</Text>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionLabel}>CONNECTED PROVIDERS</Text>
+          {connections.length > 0 ? (
+            <Pressable
+              onPress={() => syncMutation.mutate()}
+              disabled={syncMutation.isPending}
+              style={styles.syncAllBtn}
+            >
+              <RefreshCw size={13} color={colors.ink} />
+              <Text style={styles.syncAllText}>
+                {syncMutation.isPending ? 'Syncing...' : 'Sync Now'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
         <View style={styles.card}>
-          {['Vercel', 'Railway', 'Fly.io'].map((provider, idx) => (
-            <React.Fragment key={provider}>
-              {idx > 0 ? <View style={styles.divider} /> : null}
-              <View style={styles.row}>
-                <Text style={styles.rowText}>{provider}</Text>
-                <View style={styles.connectedPill}>
-                  <Text style={styles.connectedText}>Connected</Text>
+          {[
+            { id: 'vercel', label: 'Vercel' },
+            { id: 'github', label: 'GitHub' },
+          ].map((item, idx) => {
+            const conn = connections.find((c) => c.provider === item.id);
+            const isAuthErr = conn?.status === 'auth_error';
+            const isRateLimit = conn?.status === 'rate_limited';
+            return (
+              <React.Fragment key={item.id}>
+                {idx > 0 ? <View style={styles.divider} /> : null}
+                <View style={styles.row}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowText}>{item.label}</Text>
+                    {conn ? (
+                      <Text style={styles.providerMeta} numberOfLines={1}>
+                        {conn.accountName ? `@${conn.accountName}` : 'Connected'}
+                        {conn.lastSyncedAt
+                          ? ` • ${new Date(conn.lastSyncedAt).toLocaleTimeString()}`
+                          : ''}
+                      </Text>
+                    ) : (
+                      <Text style={styles.providerMeta}>Not connected</Text>
+                    )}
+                  </View>
+                  {conn ? (
+                    <View style={styles.providerActions}>
+                      <View
+                        style={[
+                          styles.connectedPill,
+                          isAuthErr && { backgroundColor: '#FEE2E2' },
+                          isRateLimit && { backgroundColor: colors.cardYellow },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.connectedText,
+                            isAuthErr && { color: colors.danger },
+                            isRateLimit && { color: colors.ink },
+                          ]}
+                        >
+                          {isAuthErr ? 'Auth Error' : isRateLimit ? 'Rate Limited' : 'Connected'}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => handleDisconnect(item.id, item.label)}
+                        style={styles.disconnectBtn}
+                      >
+                        <Text style={styles.disconnectText}>Remove</Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <Pressable
+                      onPress={() =>
+                        router.push({ pathname: '/providers/connect', params: { provider: item.id } })
+                      }
+                      style={styles.connectPill}
+                    >
+                      <Link2 size={13} color={colors.textOnDark} />
+                      <Text style={styles.connectPillText}>Connect</Text>
+                    </Pressable>
+                  )}
                 </View>
-              </View>
-            </React.Fragment>
-          ))}
+              </React.Fragment>
+            );
+          })}
         </View>
 
         <Pressable
@@ -285,6 +377,37 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   connectedText: { color: colors.success, fontSize: 12, fontWeight: '700' },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+    paddingHorizontal: 4,
+  },
+  syncAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  syncAllText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  providerMeta: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
+  providerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  disconnectBtn: { paddingHorizontal: 8, paddingVertical: 4 },
+  disconnectText: { fontSize: 12, fontWeight: '600', color: colors.danger },
+  connectPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.ink,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+  },
+  connectPillText: { color: colors.textOnDark, fontSize: 12, fontWeight: '700' },
   divider: { height: 1, backgroundColor: colors.border, marginHorizontal: 16 },
   testBtn: {
     height: 52,

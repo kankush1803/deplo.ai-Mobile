@@ -48,7 +48,7 @@ export default function PastelProjectCard({
           {project.name}
         </Text>
         <Text style={styles.subtitle}>
-          {project.framework} • {project.provider}
+          {project.framework || 'Service'} • {project.provider || 'manual'}
         </Text>
 
         {/* Member avatar stack */}
@@ -65,7 +65,7 @@ export default function PastelProjectCard({
             </View>
           ))}
           <View style={[styles.memberAvatar, styles.moreCircle, { marginLeft: -12 }]}>
-            <Text style={styles.moreText}>+{project.deploymentsCount || 12}</Text>
+            <Text style={styles.moreText}>+{project.deploymentsCount ?? 0}</Text>
           </View>
         </View>
       </View>
@@ -77,7 +77,11 @@ export default function PastelProjectCard({
       >
         <View>
           <Text style={styles.ctaLabel}>Inspect Project</Text>
-          <Text style={styles.ctaSub}>{project.uptime}% uptime • {project.avgLatencyMs}ms</Text>
+          <Text style={styles.ctaSub}>
+            {project.uptime
+              ? `${project.uptime}% uptime • ${project.avgLatencyMs ?? 0}ms`
+              : `${project.deploymentsCount ?? 0} deployments • ${project.provider || 'manual'}`}
+          </Text>
         </View>
         <View style={styles.playCircle}>
           <Play size={18} color={colors.textOnDark} fill={colors.textOnDark} />

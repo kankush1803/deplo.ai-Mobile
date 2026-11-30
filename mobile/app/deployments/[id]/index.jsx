@@ -8,14 +8,14 @@ import {
   ActivityIndicator,
   StyleSheet,
   AppState,
+  Linking,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Terminal, RotateCw, GitBranch, Clock, User } from 'lucide-react-native';
-import { useDeployments, useRetryDeployment } from '@/hooks/useDeployments';
+import { ArrowLeft, Terminal, RotateCw, GitBranch, Clock, User, ExternalLink } from 'lucide-react-native';
+import { useDeployments, useRetryDeployment, normalizeDeployment } from '@/hooks/useDeployments';
 import { useDeploymentPolling } from '@/hooks/useDeploymentPolling';
 import { api } from '@/services/api';
-import { mockDeployments } from '@/data/mockData';
 import CircularIconButton from '@/components/ui/CircularIconButton';
 import { ActionStatusBadge } from '@/components/ActionStatusBadge';
 import { DeploymentTimeline } from '@/components/DeploymentTimeline';
@@ -46,10 +46,9 @@ export default function DeploymentDetailsScreen() {
     try {
       const { data } = await api.get(`/deployments/${id}`);
       const dep = data?.deployment || data;
-      if (dep && dep.id) setPolledDeployment(dep);
+      if (dep && dep.id) setPolledDeployment(normalizeDeployment(dep));
     } catch {
-      const fallback = mockDeployments.find((d) => d.id === String(id));
-      if (fallback) setPolledDeployment(fallback);
+      // Keep existing cached deployment
     }
   }, [id]);
 
@@ -188,7 +187,7 @@ export default function DeploymentDetailsScreen() {
             <Clock size={18} color={colors.ink} />
             <Text style={styles.label}>Duration</Text>
             <Text style={styles.val}>
-              {deployment.duration} • {deployment.createdAt}
+              {deployment.duration || '—'} • {deployment.createdAtFormatted || '—'}
             </Text>
           </View>
         </View>
@@ -216,33 +215,47 @@ export default function DeploymentDetailsScreen() {
             <Text style={styles.primaryBtnText}>View Build Logs</Text>
           </Pressable>
 
-          <View style={styles.redeployRow}>
+          {deployment.inspectorUrl || deployment.url ? (
             <Pressable
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                redeployState === 'sending' && { opacity: 0.6 },
-                pressed && { transform: [{ scale: 0.97 }] },
-              ]}
-              onPress={handleRedeploy}
-              disabled={redeployState === 'sending'}
+              style={({ pressed }) => [styles.secondaryBtn, pressed && { transform: [{ scale: 0.97 }] }]}
+              onPress={() => Linking.openURL(deployment.inspectorUrl || deployment.url)}
             >
-              {redeployState === 'sending' ? (
-                <ActivityIndicator size="small" color={colors.ink} />
-              ) : (
-                <RotateCw size={18} color={colors.ink} />
-              )}
+              <ExternalLink size={18} color={colors.ink} />
               <Text style={styles.secondaryBtnText}>
-                {redeployState === 'sending'
-                  ? 'Sending...'
-                  : redeployState === 'queued'
-                  ? 'Redeploy Queued'
-                  : redeployState === 'failed'
-                  ? 'Retry Redeploy'
-                  : 'Trigger Redeploy'}
+                Open in {deployment.provider === 'github' ? 'GitHub' : deployment.provider === 'vercel' ? 'Vercel' : 'Browser'}
               </Text>
             </Pressable>
-            {redeployState !== 'idle' ? <ActionStatusBadge status={redeployState} /> : null}
-          </View>
+          ) : null}
+
+          {!deployment.provider ? (
+            <View style={styles.redeployRow}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  redeployState === 'sending' && { opacity: 0.6 },
+                  pressed && { transform: [{ scale: 0.97 }] },
+                ]}
+                onPress={handleRedeploy}
+                disabled={redeployState === 'sending'}
+              >
+                {redeployState === 'sending' ? (
+                  <ActivityIndicator size="small" color={colors.ink} />
+                ) : (
+                  <RotateCw size={18} color={colors.ink} />
+                )}
+                <Text style={styles.secondaryBtnText}>
+                  {redeployState === 'sending'
+                    ? 'Sending...'
+                    : redeployState === 'queued'
+                    ? 'Redeploy Queued'
+                    : redeployState === 'failed'
+                    ? 'Retry Redeploy'
+                    : 'Trigger Redeploy'}
+                </Text>
+              </Pressable>
+              {redeployState !== 'idle' ? <ActionStatusBadge status={redeployState} /> : null}
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>

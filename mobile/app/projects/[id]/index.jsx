@@ -55,7 +55,7 @@ export default function ProjectDetailsScreen() {
           {project.name}
         </Text>
         <Text style={styles.sub}>
-          {project.framework} • {project.domain}
+          {project.framework || 'Service'} • {project.domain || project.provider || 'manual'}
         </Text>
 
         {/* Hero Illustration Card */}
@@ -69,17 +69,17 @@ export default function ProjectDetailsScreen() {
           </View>
           <View style={styles.heroPill}>
             <Text style={styles.heroPillText}>
-              {project.uptime}% Uptime • {project.provider}
+              {project.uptime ? `${project.uptime}% Uptime` : 'Synced'} • {project.provider || 'manual'}
             </Text>
           </View>
         </View>
 
         {/* Meta Pills Row */}
         <View style={styles.metaRow}>
-          <MetaPill icon={Clock} label={`${project.avgLatencyMs}ms avg`} />
+          <MetaPill icon={Clock} label={`${project.avgLatencyMs ?? 0}ms avg`} />
           <MetaPill
             icon={BookOpen}
-            label={`${project.deploymentsCount} Builds`}
+            label={`${project.deploymentsCount ?? deployments.length} Builds`}
           />
         </View>
 

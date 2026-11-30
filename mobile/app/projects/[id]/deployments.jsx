@@ -55,7 +55,7 @@ export default function ProjectDeploymentsScreen() {
                   {item.commitMessage}
                 </Text>
                 <Text style={styles.metaText}>
-                  {item.branch} • {item.duration} • {item.createdAt}
+                  {item.branch || 'main'} • {item.duration || '—'} • {item.createdAtFormatted || '—'}
                 </Text>
               </View>
               <ChevronRight size={18} color={colors.textMuted} />

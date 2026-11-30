@@ -5,7 +5,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
-import { mockLogs } from '@/data/mockData';
 import CircularIconButton from '@/components/ui/CircularIconButton';
 import { colors, radius, typography } from '@/theme/theme';
 
@@ -21,26 +20,20 @@ export default function DeploymentLogsScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState('all');
 
-  const { data: logs = mockLogs } = useQuery({
+  const { data: logs = [], isLoading } = useQuery({
     queryKey: ['deployment-logs', id],
     queryFn: async () => {
-      try {
-        const { data } = await api.get(`/deployments/${id}/logs`);
-        const raw = Array.isArray(data) ? data : data?.logs;
-        if (Array.isArray(raw) && raw.length > 0) {
-          return raw.map((l) => ({
-            id: l.id,
-            time: l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : l.time || '',
-            level: (l.level || 'info').toLowerCase(),
-            text: l.message || l.text || '',
-          }));
-        }
-        return mockLogs;
-      } catch {
-        return mockLogs;
-      }
+      const { data } = await api.get(`/deployments/${id}/logs`);
+      const raw = Array.isArray(data) ? data : data?.logs ?? [];
+      return raw.map((l) => ({
+        id: l.id,
+        time: l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : l.time || '',
+        level: (l.level || 'info').toLowerCase(),
+        text: l.message || l.text || '',
+      }));
     },
     enabled: !!id,
+    refetchInterval: 5000,
   });
 
   const filteredLogs = logs.filter((l) => (filter === 'all' ? true : l.level === filter));
@@ -61,7 +54,7 @@ export default function DeploymentLogsScreen() {
             { id: 'all', bg: colors.primaryLight },
             { id: 'info', bg: colors.chipBlue },
             { id: 'warn', bg: colors.cardYellow },
-            { id: 'success', bg: colors.chipGreen },
+            { id: 'error', bg: colors.chipPink },
           ].map((f) => {
             const active = filter === f.id;
             return (
@@ -78,14 +71,20 @@ export default function DeploymentLogsScreen() {
       </View>
 
       <ScrollView style={styles.terminal} contentContainerStyle={styles.terminalContent}>
-        {filteredLogs.map((line) => (
-          <View key={line.id} style={styles.logLine}>
-            <Text style={styles.logTime}>{line.time}</Text>
-            <Text style={[styles.logText, { color: LEVEL_COLORS[line.level] || '#F8FAFC' }]}>
-              {line.text}
-            </Text>
-          </View>
-        ))}
+        {filteredLogs.length === 0 ? (
+          <Text style={{ color: '#94A3B8', fontSize: 13 }}>
+            {isLoading ? 'Loading build logs...' : 'No build logs available yet.'}
+          </Text>
+        ) : (
+          filteredLogs.map((line) => (
+            <View key={line.id} style={styles.logLine}>
+              <Text style={styles.logTime}>{line.time}</Text>
+              <Text style={[styles.logText, { color: LEVEL_COLORS[line.level] || '#F8FAFC' }]}>
+                {line.text}
+              </Text>
+            </View>
+          ))
+        )}
       </ScrollView>
     </SafeAreaView>
   );

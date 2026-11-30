@@ -98,6 +98,7 @@ export default function RootLayout() {
             <Stack.Screen name="projects/[id]/monitoring" />
             <Stack.Screen name="deployments/[id]/index" />
             <Stack.Screen name="deployments/[id]/logs" />
+            <Stack.Screen name="providers/connect" />
             <Stack.Screen name="incidents/new" />
             <Stack.Screen name="incidents/[id]" />
           </Stack>

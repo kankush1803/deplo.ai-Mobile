@@ -23,9 +23,11 @@ export default function ProjectsScreen() {
   const [filter, setFilter] = useState('all');
 
   const filtered = projects.filter((p) => {
+    const q = query.toLowerCase();
     const matchesQuery =
-      p.name.toLowerCase().includes(query.toLowerCase()) ||
-      p.domain.toLowerCase().includes(query.toLowerCase());
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.domain || '').toLowerCase().includes(q) ||
+      (p.provider || '').toLowerCase().includes(q);
     const matchesFilter = filter === 'all' || p.status === filter;
     return matchesQuery && matchesFilter;
   });
@@ -74,7 +76,27 @@ export default function ProjectsScreen() {
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>No projects match your filter.</Text>
+            <Text style={styles.emptyText}>
+              {projects.length === 0
+                ? 'No projects yet. Connect Vercel or GitHub to sync your services.'
+                : 'No projects match your filter.'}
+            </Text>
+            {projects.length === 0 ? (
+              <Pressable
+                onPress={() => router.push('/providers/connect')}
+                style={{
+                  marginTop: 14,
+                  backgroundColor: colors.ink,
+                  paddingHorizontal: 20,
+                  paddingVertical: 12,
+                  borderRadius: radius.pill,
+                }}
+              >
+                <Text style={{ color: colors.textOnDark, fontWeight: '700' }}>
+                  Connect Vercel or GitHub
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         }
         renderItem={({ item, index }) => (
