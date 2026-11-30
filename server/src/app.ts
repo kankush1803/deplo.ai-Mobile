@@ -24,6 +24,7 @@ app.use(
 );
 app.use(cors());
 app.use(morgan('dev'));
+app.use('/api/provider/webhook/vercel', express.raw({ type: 'application/json' }));
 app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
