@@ -24,14 +24,20 @@ model User {
 }
 
 model ProviderConnection {
-  id          String   @id @default(cuid())
-  userId      String
-  provider    String
-  accessToken String
-  accountId   String?
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String    @id @default(cuid())
+  userId         String
+  provider       String
+  encryptedToken String
+  accountId      String?
+  accountName    String?
+  teamId         String?
+  status         String    @default("active")
+  lastSyncedAt   DateTime?
+  lastError      String?
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  @@unique([userId, provider])
   @@index([userId])
 }
 
@@ -39,38 +45,53 @@ model Project {
   id          String       @id @default(cuid())
   name        String
   userId      String
+  provider    String?
+  externalId  String?
+  repoUrl     String?
+  framework   String?
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   deployments Deployment[]
   monitors    MonitorCheck[]
   incidents   Incident[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+  @@unique([userId, provider, externalId])
   @@index([userId])
 }
 
 model Deployment {
-  id          String       @id @default(cuid())
-  projectId   String
-  userId      String
-  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status      String
-  version     String
-  url         String?
-  logs        DeploymentLog[]
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id           String       @id @default(cuid())
+  projectId    String
+  userId       String
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status       String
+  version      String
+  url          String?
+  provider     String?
+  externalId   String?
+  branch       String?
+  commitSha    String?
+  commitMsg    String?
+  inspectorUrl String?
+  durationMs   Int?
+  logs         DeploymentLog[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  @@unique([userId, provider, externalId])
   @@index([projectId])
   @@index([status])
 }
 
 model DeploymentLog {
-  id          String   @id @default(cuid())
+  id           String     @id @default(cuid())
   deploymentId String
-  deployment  Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
-  message     String
-  level       String
-  timestamp   DateTime @default(now())
+  deployment   Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  message      String
+  level        String
+  externalId   String?
+  timestamp    DateTime   @default(now())
+  @@unique([deploymentId, externalId])
   @@index([deploymentId])
 }
 
